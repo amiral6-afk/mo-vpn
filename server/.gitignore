@@ -1,0 +1,7 @@
+# Local secrets and bindings
+.dev.vars
+.dev.vars.*
+
+# Tool output and installed packages
+node_modules/
+.wrangler/

@@ -1,0 +1,36 @@
+name = "mo-vpn-account"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+# Keep the API versioned; the Android client targets /api/v1.
+[[d1_databases]]
+binding = "DB"
+database_name = "mo_vpn_account"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+# Private bucket for card-to-card transfer receipts.
+# Create it once with: npx wrangler r2 bucket create mo-vpn-receipts
+[[r2_buckets]]
+binding = "RECEIPTS"
+bucket_name = "mo-vpn-receipts"
+
+[vars]
+# Comma separated browser origins allowed to call the API. Empty disables CORS headers.
+APP_ORIGINS = ""
+# SYNC_TOKEN is a secret, not a var: npx wrangler secret put SYNC_TOKEN
+# Host that terminates the vless/ws connection. Empty disables subscription URLs.
+VLESS_HOST = ""
+VLESS_PORT = "443"
+VLESS_WS_PATH = "/ws"
+SESSION_TTL_DAYS = "30"
+# Card-to-card payment details. The number is digits only. Set these with `wrangler secret put`
+# in production so a real card number is not committed to the repository.
+PAYMENT_CARD_NUMBER = ""
+PAYMENT_CARD_HOLDER = ""
+PAYMENT_CARD_BANK = ""
+# Optional JSON array of extra notes shown before the card number, for example:
+# PAYMENT_NOTES = "[\"Send the receipt in the app.\",\"Keep the transfer screenshot.\"]"
+PAYMENT_NOTES = ""
+# "1" returns the OTP in the API response. Never enable in production.
+DEV_MODE = "0"

@@ -1,0 +1,21 @@
+{
+  "name": "mo-vpn-account-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --experimental-strip-types test/smoke.mjs",
+    "probe": "node test/security-probe.mjs",
+    "entitlement": "node test/entitlement.mjs",
+    "payment": "node test/payment.mjs",
+    "db:init": "wrangler d1 execute mo_vpn_account --file=./schema.sql --remote",
+    "db:init:local": "wrangler d1 execute mo_vpn_account --file=./schema.sql --local",
+    "db:migrate:local": "wrangler d1 execute mo_vpn_account --file=./migrations/0002_card_payments.sql --local",
+    "db:migrate": "wrangler d1 execute mo_vpn_account --file=./migrations/0002_card_payments.sql --remote",
+    "logs": "wrangler tail"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
