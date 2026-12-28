@@ -7,15 +7,15 @@ Cloudflare (Worker + D1). No npm packages are needed at runtime; Wrangler is onl
 
 | Area | Implementation |
 | --- | --- |
-| Accounts | Email or phone identifier, PBKDF2-SHA256 (210 000 iterations, 16 byte salt) |
+| Accounts | Email or phone identifier, PBKDF2-SHA256 (100 000 iterations, the Workers ceiling) over a MASTER_KEY pepper, 16 byte salt per user |
 | OTP | 6 digits, HMAC-SHA256 hash at rest, 5 minute TTL, 5 attempts, 60 s resend window |
-| Sessions | 256-bit random bearer token, only its SHA-256 is stored, 30 day TTL |
-| At rest | AES-256-GCM for the identifier and the vless UUID, HMAC blind index for lookups |
+| Sessions | 256-bit random bearer token, only an HMAC-SHA256 hash (keyed by MASTER_KEY) is stored, 30 day TTL |
+| At rest | AES-256-GCM with a key derived from MASTER_KEY and the field name as additional data, for the identifier, the vless UUID and the pasted subscription link; HMAC blind index for lookups |
 | Plans | Table-driven, three seeded plans |
 | Orders | Pending → awaiting review → paid/rejected; fulfilment extends the plan |
 | Payment | Card-to-card: owner card page, receipt upload to R2, owner review, pasted subscription link |
 | Enforcement | `evaluateEntitlement` gates every credential; node sync list + traffic reporting |
-| Admin | Token-protected JSON API plus a focused RTL panel at `/admin` for receipt review |
+| Admin | Token-protected JSON API plus a focused RTL panel at `/admin` for receipt review; opening the bare Worker URL in a browser redirects there |
 
 ## Deploy
 
@@ -80,7 +80,7 @@ stored but not delivered. `DEV_MODE = "1"` returns `devCode` in the response - l
    raw bytes to `POST /api/v1/orders/:id/receipt`. The Worker sniffs the signature (JPG/PNG/WebP),
    caps the body at 3 MB, writes it to the private `RECEIPTS` bucket under a random key and moves the
    order to `awaiting_review`. SVG, HTML and every other file type are refused.
-3. Open `https://<worker>/admin`, paste `ADMIN_TOKEN` once, and choose **در انتظار بررسی**. The panel
+3. Open `https://<worker>/` (or `https://<worker>/admin`) in a browser, paste `ADMIN_TOKEN` once, and choose **در انتظار بررسی**. The panel
    loads each receipt with the token in a header (never in the image URL), so the bucket stays
    private. Review the photo and either:
    - paste the subscription link (`https://` or a `vless://`/`vmess://`/`trojan://`/`ss://`/
@@ -113,6 +113,7 @@ Authentication uses `Authorization: Bearer <token>`.
 
 | Method | Path | Body | Notes |
 | --- | --- | --- | --- |
+| GET | `/` | - | redirects to `/admin`, the owner panel in a browser |
 | GET | `/api/v1/health` | - | liveness |
 | GET | `/api/v1/plans` | - | active plans |
 | POST | `/api/v1/auth/otp/request` | `{identifier, purpose}` | rate limited 3 / 10 min / identifier |
@@ -169,12 +170,21 @@ keeps working forever. Any node deployment must run the loop before selling plan
 
 ## Security model
 
-- Passwords never leave the Worker in any form and are stored as PBKDF2-SHA256 with a per-user salt.
+- Passwords never leave the Worker in any form. They are stored as PBKDF2-SHA256 (100,000 rounds, the
+  maximum the deployed Workers runtime allows) of an HMAC-SHA256 pepper derived from `MASTER_KEY`,
+  with a per-user salt. A dumped `users` table alone cannot be brute-forced offline without the
+  Worker secret. Rows from the first `p1` format (no pepper) still verify and are rewritten to
+  `p2` on the first successful sign-in.
 - OTP codes are stored as HMAC-SHA256 over `identifier_index:purpose:code`; the plain code exists only
   in memory and in the webhook call.
 - Identifiers are stored twice: an AES-256-GCM ciphertext for display and an HMAC blind index for
   lookup. A database dump alone cannot enumerate accounts.
-- Session tokens are random 256-bit values; the table holds only `sha256("session:" + token)`.
+- Session tokens are random 256-bit values; the table holds only an HMAC-SHA256 under a
+  `MASTER_KEY`-derived key (`sessionTokenHash`). Rotating `MASTER_KEY` or upgrading from the
+  earlier plain `sha256("session:" + token)` format signs every existing session out once.
+- Every encrypted column uses its own AES-256-GCM key derived from `MASTER_KEY` and the column
+  name as additional authenticated data (`v2:` payloads). A ciphertext copied into another column
+  or row does not decrypt. Earlier `v1` rows stay readable.
 - Comparisons of codes and admin tokens are constant time; failures are logged as codes, never values.
 - Login and OTP responses do not reveal whether a password or an account exists beyond the codes needed
   for the user flow; per-identifier and per-IP counters throttle brute force.

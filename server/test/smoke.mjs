@@ -2,10 +2,12 @@
 //   node --experimental-strip-types test/smoke.mjs
 import assert from 'node:assert/strict'
 import {
+  PBKDF2_ITERATIONS,
   decryptAtRest,
   encryptAtRest,
   hashPassword,
   hmacHex,
+  passwordNeedsRehash,
   randomDigits,
   timingSafeEqual,
   verifyPassword
@@ -14,24 +16,49 @@ import { maskIdentifier, normalizeIdentifier } from '../src/util.ts'
 import { __test } from '../src/index.ts'
 
 const key = Buffer.from('0123456789abcdef0123456789abcdef').toString('base64')
+const otherKey = Buffer.from('fedcba9876543210fedcba9876543210').toString('base64')
+const b64u = (bytes) => Buffer.from(bytes).toString('base64url')
 
-// AES-256-GCM at rest
+// AES-256-GCM at rest, bound to the field name
 const secret = 'ali.rezaei@example.com'
-const sealed = await encryptAtRest(key, secret)
+const sealed = await encryptAtRest(key, secret, 'identifier')
 assert.notEqual(sealed, secret)
-assert.match(sealed, /^v1:/)
-assert.equal(await decryptAtRest(key, sealed), secret)
+assert.match(sealed, /^v2:/)
+assert.equal(await decryptAtRest(key, sealed, 'identifier'), secret)
+assert.equal(await decryptAtRest(key, sealed, 'subscription_url'), null, 'a value must not decrypt in another column')
+assert.equal(await decryptAtRest(otherKey, sealed, 'identifier'), null)
 const tampered = sealed.slice(0, -2) + (sealed.endsWith('AA') ? 'BB' : 'AA')
-assert.equal(await decryptAtRest(key, tampered), null)
+assert.equal(await decryptAtRest(key, tampered, 'identifier'), null)
 
-// PBKDF2 password hashing
-const stored = await hashPassword('correct-horse-9')
-assert.match(stored, /^p1\$210000\$/)
-assert.equal(await verifyPassword('correct-horse-9', stored), true)
-assert.equal(await verifyPassword('correct-horse-8', stored), false)
-assert.equal(await verifyPassword('anything', 'garbage'), false)
-const saltedAgain = await hashPassword('correct-horse-9')
+// A first-release v1 row (no purpose binding) stays readable.
+const rawKey = await crypto.subtle.importKey('raw', Buffer.from(key, 'base64'), 'AES-GCM', false, ['encrypt'])
+const legacyIv = crypto.getRandomValues(new Uint8Array(12))
+const legacyCipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: legacyIv }, rawKey, new TextEncoder().encode(secret))
+const legacySealed = `v1:${b64u(legacyIv)}:${b64u(new Uint8Array(legacyCipher))}`
+assert.equal(await decryptAtRest(key, legacySealed, 'identifier'), secret)
+
+// Peppered PBKDF2 password hashing
+assert.ok(PBKDF2_ITERATIONS <= 100_000, 'the deployed Workers runtime rejects more than 100,000 rounds')
+const stored = await hashPassword(key, 'correct-horse-9')
+assert.match(stored, /^p2\$100000\$/)
+assert.equal(await verifyPassword(key, 'correct-horse-9', stored), true)
+assert.equal(await verifyPassword(key, 'correct-horse-8', stored), false)
+assert.equal(await verifyPassword(key, 'anything', 'garbage'), false)
+assert.equal(await verifyPassword(otherKey, 'correct-horse-9', stored), false, 'a hash is bound to MASTER_KEY')
+assert.equal(passwordNeedsRehash(stored), false)
+const saltedAgain = await hashPassword(key, 'correct-horse-9')
 assert.notEqual(stored, saltedAgain, 'each hash must use a fresh salt')
+
+// A first-release p1 hash (no pepper) still verifies; the login path rehashes it to p2.
+const legacySalt = crypto.getRandomValues(new Uint8Array(16))
+const legacyBase = await crypto.subtle.importKey('raw', new TextEncoder().encode('correct-horse-9'), 'PBKDF2', false, ['deriveBits'])
+const legacyBits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: legacySalt, iterations: 100_000 }, legacyBase, 256)
+const legacyPw = `p1$100000$${b64u(legacySalt)}$${b64u(new Uint8Array(legacyBits))}`
+assert.equal(await verifyPassword(key, 'correct-horse-9', legacyPw), true)
+assert.equal(await verifyPassword(key, 'correct-horse-8', legacyPw), false)
+assert.equal(passwordNeedsRehash(legacyPw), true)
+// A p1 row above the Workers ceiling can never be derived on the deployed runtime.
+assert.equal(await verifyPassword(key, 'correct-horse-9', legacyPw.replace('$100000$', '$210000$')), false)
 
 // Identifier handling
 assert.deepEqual(normalizeIdentifier(' Ali.Rezaei@Example.COM '), { kind: 'email', value: 'ali.rezaei@example.com' })

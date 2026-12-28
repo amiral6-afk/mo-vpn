@@ -4,10 +4,10 @@
 CREATE TABLE IF NOT EXISTS users (
     id                    TEXT PRIMARY KEY,
     identifier_index      TEXT NOT NULL UNIQUE, -- HMAC-SHA256 blind index, never the raw address
-    identifier_enc        TEXT NOT NULL,        -- AES-256-GCM ciphertext of the email/phone
+    identifier_enc        TEXT NOT NULL,        -- AES-256-GCM ciphertext of the email/phone (v2: purpose-bound, v1: readable legacy)
     identifier_kind       TEXT NOT NULL,        -- 'email' | 'phone'
     identifier_mask       TEXT NOT NULL,        -- display value such as al***@example.com
-    password_hash         TEXT,                 -- p1$iterations$salt$hash, NULL for OTP-only accounts
+    password_hash         TEXT,                 -- p2$100000$salt$hash (peppered PBKDF2), NULL for OTP-only accounts
     subscription_uuid_enc TEXT,                 -- AES-256-GCM ciphertext of the vless UUID
     plan_id               TEXT,
     plan_expires_at       INTEGER,              -- unix seconds
@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
-    token_hash   TEXT PRIMARY KEY, -- SHA-256 of the bearer token, the token itself is never stored
+    token_hash   TEXT PRIMARY KEY, -- HMAC-SHA256 (keyed by MASTER_KEY) of the bearer token, the token itself is never stored
     user_id      TEXT NOT NULL,
     created_at   INTEGER NOT NULL,
     expires_at   INTEGER NOT NULL,

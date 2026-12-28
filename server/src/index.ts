@@ -4,6 +4,7 @@ import {
   encryptAtRest,
   hashPassword,
   hmacHex,
+  passwordNeedsRehash,
   randomDigits,
   randomToken,
   sha256Hex,
@@ -71,8 +72,8 @@ type OtpPurpose = 'register' | 'login' | 'reset'
  * Built on first use: the Workers runtime forbids random-number generation in global scope.
  */
 let dummyPasswordHash: Promise<string> | null = null
-function timingEqualizerHash(): Promise<string> {
-  dummyPasswordHash ??= hashPassword('timing-equalizer-not-a-real-password')
+function timingEqualizerHash(masterKey: string): Promise<string> {
+  dummyPasswordHash ??= hashPassword(masterKey, 'timing-equalizer-not-a-real-password')
   return dummyPasswordHash
 }
 
@@ -193,7 +194,7 @@ async function findUserByIdentifier(env: Env, identifier: NormalizedIdentifier):
 
 async function createSession(env: Env, userId: string, request: Request): Promise<{ token: string; expiresAt: number }> {
   const token = randomToken(32)
-  const tokenHash = await sessionTokenHash(token)
+  const tokenHash = await sessionTokenHash(env.MASTER_KEY, token)
   const now = nowSeconds()
   const expiresAt = now + sessionTtlSeconds(env)
   const uaHash = await sha256Hex(request.headers.get('user-agent') ?? '')
@@ -210,7 +211,7 @@ async function createSession(env: Env, userId: string, request: Request): Promis
 async function requireUser(env: Env, request: Request): Promise<{ userId: string; user: UserRow }> {
   const token = bearerToken(request)
   assert(token, 401, 'unauthorized', 'Sign in required')
-  const tokenHash = await sessionTokenHash(token)
+  const tokenHash = await sessionTokenHash(env.MASTER_KEY, token)
   const session = await env.DB.prepare('SELECT user_id, expires_at FROM sessions WHERE token_hash = ?')
     .bind(tokenHash)
     .first<{ user_id: string; expires_at: number }>()
@@ -529,7 +530,9 @@ async function publicUser(env: Env, user: UserRow): Promise<Record<string, unkno
   if (user.plan_id) {
     plan = await env.DB.prepare('SELECT * FROM plans WHERE id = ?').bind(user.plan_id).first<PlanRow>()
   }
-  const uuid = user.subscription_uuid_enc ? await decryptAtRest(env.MASTER_KEY, user.subscription_uuid_enc) : null
+  const uuid = user.subscription_uuid_enc
+    ? await decryptAtRest(env.MASTER_KEY, user.subscription_uuid_enc, 'subscription_uuid')
+    : null
   const entitlement = evaluateEntitlement(user, nowSeconds(), Boolean(plan))
 
   // A link pasted by the owner after reviewing a receipt is preferred over the generated
@@ -543,7 +546,9 @@ async function publicUser(env: Env, user: UserRow): Promise<Record<string, unkno
     )
       .bind(user.id)
       .first<{ subscription_url_enc: string }>()
-    const manual = approved ? await decryptAtRest(env.MASTER_KEY, approved.subscription_url_enc) : null
+    const manual = approved
+      ? await decryptAtRest(env.MASTER_KEY, approved.subscription_url_enc, 'subscription_url')
+      : null
     subscriptionUrl = manual ?? (uuid ? buildSubscriptionUrl(env, uuid, subscriptionLabel(user.identifier_mask)) : null)
   }
 
@@ -585,7 +590,7 @@ async function publicUser(env: Env, user: UserRow): Promise<Record<string, unkno
 
 /** Replaces the vless UUID so every configuration that was already handed out stops working. */
 async function rotateSubscriptionUuid(env: Env, userId: string): Promise<boolean> {
-  const uuidEnc = await encryptAtRest(env.MASTER_KEY, crypto.randomUUID())
+  const uuidEnc = await encryptAtRest(env.MASTER_KEY, crypto.randomUUID(), 'subscription_uuid')
   const result = await env.DB.prepare('UPDATE users SET subscription_uuid_enc = ?, updated_at = ? WHERE id = ?')
     .bind(uuidEnc, nowSeconds(), userId)
     .run()
@@ -605,8 +610,8 @@ async function createUser(
 ): Promise<UserRow> {
   const now = nowSeconds()
   const id = crypto.randomUUID()
-  const identifierEnc = await encryptAtRest(env.MASTER_KEY, identifier.value)
-  const uuidEnc = await encryptAtRest(env.MASTER_KEY, crypto.randomUUID())
+  const identifierEnc = await encryptAtRest(env.MASTER_KEY, identifier.value, 'identifier')
+  const uuidEnc = await encryptAtRest(env.MASTER_KEY, crypto.randomUUID(), 'subscription_uuid')
   await env.DB.prepare(
     `INSERT INTO users (
       id, identifier_index, identifier_enc, identifier_kind, identifier_mask, password_hash,
@@ -734,7 +739,7 @@ route('POST', '/api/v1/auth/register', async (request, env) => {
   assert(!existing, 409, 'already_registered', 'This email or phone is already registered')
 
   await consumeOtp(env, identifier, 'register', code)
-  const user = await createUser(env, identifier, await hashPassword(password))
+  const user = await createUser(env, identifier, await hashPassword(env.MASTER_KEY, password))
   const session = await createSession(env, user.id, request)
   return json({ token: session.token, expiresAt: session.expiresAt, user: await publicUser(env, user) })
 })
@@ -753,10 +758,16 @@ route('POST', '/api/v1/auth/login', async (request, env) => {
   const user = await findUserByIdentifier(env, identifier)
   // Verify against a real hash even when the account is unknown, so the PBKDF2 cost (and the
   // response time) is the same and cannot be used to enumerate registered identifiers.
-  const passwordHash = user?.password_hash ?? (await timingEqualizerHash())
-  const passwordOk = await verifyPassword(password, passwordHash)
+  const passwordHash = user?.password_hash ?? (await timingEqualizerHash(env.MASTER_KEY))
+  const passwordOk = await verifyPassword(env.MASTER_KEY, password, passwordHash)
   const valid = passwordOk && Boolean(user?.password_hash)
   assert(valid, 401, 'invalid_credentials', 'Email/phone or password is incorrect')
+  if (passwordNeedsRehash(passwordHash)) {
+    // A first-release hash had no pepper; store the current format on the first good sign-in.
+    await env.DB.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?')
+      .bind(await hashPassword(env.MASTER_KEY, password), nowSeconds(), user!.id)
+      .run()
+  }
   assert(user!.status === 'active', 403, 'account_blocked', 'Account is not active')
 
   const session = await createSession(env, user!.id, request)
@@ -802,7 +813,7 @@ route('POST', '/api/v1/auth/password/reset', async (request, env) => {
 
   await consumeOtp(env, identifier, 'reset', code)
   await env.DB.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?')
-    .bind(await hashPassword(password), nowSeconds(), user!.id)
+    .bind(await hashPassword(env.MASTER_KEY, password), nowSeconds(), user!.id)
     .run()
   // A password change invalidates every device that held the old credentials.
   await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user!.id).run()
@@ -813,7 +824,9 @@ route('POST', '/api/v1/auth/password/reset', async (request, env) => {
 route('POST', '/api/v1/auth/logout', async (request, env) => {
   const token = bearerToken(request)
   if (token) {
-    await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sessionTokenHash(token)).run()
+    await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?')
+      .bind(await sessionTokenHash(env.MASTER_KEY, token))
+      .run()
   }
   return json({ ok: true })
 })
@@ -1040,7 +1053,9 @@ route('GET', '/api/v1/internal/subscriptions', async (request, env) => {
   const now = nowSeconds()
   const subscriptions = []
   for (const row of page) {
-    const uuid = row.subscription_uuid_enc ? await decryptAtRest(env.MASTER_KEY, row.subscription_uuid_enc) : null
+    const uuid = row.subscription_uuid_enc
+      ? await decryptAtRest(env.MASTER_KEY, row.subscription_uuid_enc, 'subscription_uuid')
+      : null
     if (!uuid) continue
     const entitlement = evaluateEntitlement(row, now, Boolean(row.plan_found))
     subscriptions.push({
@@ -1117,6 +1132,9 @@ route('POST', '/api/v1/internal/usage', async (request, env) => {
 
 /** The owner's panel. It is a static shell; every request it makes carries the admin token. */
 route('GET', '/admin', async () => html(ADMIN_PANEL_HTML))
+
+/** Opening the bare Worker URL in a browser lands on the owner panel, not on a JSON 404. */
+route('GET', '/', async (request) => Response.redirect(new URL('/admin', request.url).toString(), 302))
 
 route('GET', '/api/v1/admin/users', async (request, env) => {
   await requireAdmin(request, env)
@@ -1207,7 +1225,7 @@ route('POST', '/api/v1/admin/orders/:id/approve', async (request, env, _ctx, par
   const token = crypto.randomUUID()
   const base = Math.max(now, user!.plan_expires_at ?? 0)
   const expiresAt = base + plan!.duration_days * 24 * 60 * 60
-  const sealed = await encryptAtRest(env.MASTER_KEY, subscriptionUrl)
+  const sealed = await encryptAtRest(env.MASTER_KEY, subscriptionUrl, 'subscription_url')
 
   const applied = (await env.DB.batch([
     env.DB.prepare(

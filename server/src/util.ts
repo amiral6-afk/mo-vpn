@@ -1,5 +1,5 @@
 import type { Env, RateLimit } from './types.ts'
-import { hmacHex, sha256Hex, timingSafeEqual } from './crypto.ts'
+import { hmacHex, timingSafeEqual } from './crypto.ts'
 
 export class ApiError extends Error {
   readonly status: number
@@ -212,8 +212,9 @@ export function isLocalRequest(request: Request): boolean {
   return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]'
 }
 
-export async function sessionTokenHash(token: string): Promise<string> {
-  return sha256Hex(`session:${token}`)
+/** Keyed hash of a bearer token: a leaked sessions table alone cannot be matched to tokens. */
+export async function sessionTokenHash(masterKey: string, token: string): Promise<string> {
+  return hmacHex(masterKey, 'session', token)
 }
 
 export function bearerToken(request: Request): string | null {
