@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -478,13 +478,15 @@ private fun ConnectSliderBar(
                                 }
                                 if (confirmed) {
                                     onAction(MainAction.ToggleService)
-                                    scope.launch {
-                                        progress.animateTo(if (isRunning) 0f else 1f, MoMotion.settle())
-                                    }
-                                } else {
-                                    scope.launch {
-                                        progress.animateTo(if (isRunning) 1f else 0f, MoMotion.settle())
-                                    }
+                                }
+                                // Starting is only shown once isRunning turns true (the LaunchedEffect
+                                // above moves the knob); if the start is refused the knob returns to
+                                // the start edge instead of staying at the far end.
+                                scope.launch {
+                                    progress.animateTo(
+                                        if (!confirmed && isRunning) 1f else 0f,
+                                        MoMotion.settle()
+                                    )
                                 }
                             },
                         ) { change, drag ->
@@ -516,7 +518,9 @@ private fun ConnectSliderBar(
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterStart)
-                        .offset {
+                        // absoluteOffset: the RTL direction is applied below, so the modifier itself
+                        // must not mirror the knob a second time.
+                        .absoluteOffset {
                             IntOffset(
                                 (travelPx * progress.value * (if (rtl) -1 else 1)).roundToInt(),
                                 0,
