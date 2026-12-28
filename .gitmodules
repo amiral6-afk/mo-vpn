@@ -4,3 +4,9 @@
 [submodule "hev-socks5-tunnel"]
 	path = hev-socks5-tunnel
 	url = https://github.com/heiher/hev-socks5-tunnel
+[submodule ".claude/skills/android-compose-design"]
+	path = .claude/skills/android-compose-design
+	url = https://github.com/NI3singh/android-compose-design-skill
+[submodule ".claude/skills/mobile-app-ui-design"]
+	path = .claude/skills/mobile-app-ui-design
+	url = https://github.com/ceorkm/mobile-app-ui-design
