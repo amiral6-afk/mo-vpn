@@ -1,90 +1,115 @@
-# v2rayNG
+# MO VPN
 
-A V2Ray client for Android, support [Xray core](https://github.com/XTLS/Xray-core) and [v2fly core](https://github.com/v2fly/v2ray-core)
+کلاینت VPN برای اندروید، ساخته‌شده روی [v2rayNG](https://github.com/2dust/v2rayNG).
+هستهٔ اتصال [Xray core](https://github.com/XTLS/Xray-core) یا [v2fly core](https://github.com/v2fly/v2ray-core) است.
 
-[![API](https://img.shields.io/badge/API-24%2B-yellow.svg?style=flat)](https://developer.android.com/about/versions/lollipop)
-[![Kotlin Version](https://img.shields.io/badge/Kotlin-2.4.0-blue.svg)](https://kotlinlang.org)
-[![GitHub commit activity](https://img.shields.io/github/commit-activity/m/2dust/v2rayNG)](https://github.com/2dust/v2rayNG/commits/master)
-[![CodeFactor](https://www.codefactor.io/repository/github/2dust/v2rayng/badge)](https://www.codefactor.io/repository/github/2dust/v2rayng)
-[![GitHub Releases](https://img.shields.io/github/downloads/2dust/v2rayNG/latest/total?logo=github)](https://github.com/2dust/v2rayNG/releases)
-[![Chat on Telegram](https://img.shields.io/badge/Chat%20on-Telegram-brightgreen.svg)](https://t.me/v2rayn)
+This is a fork of v2rayNG with a new minimal design and a built-in account service.
 
----
-
-## Download / 下载
-
-Download the latest release here:
-
-在这里下载最新版本：
-
-[https://github.com/2dust/v2rayNG/releases](https://github.com/2dust/v2rayNG/releases)
-
-> [!TIP]
-> v2rayNG is the mobile version. For the desktop version, please visit the v2rayN \
-> v2rayNG 是手机版，电脑版请访问 v2rayN
->
-> https://github.com/2dust/v2rayN
+| مورد | مقدار |
+| --- | --- |
+| نام بسته | `com.movpn.app` |
+| نسخه | `0.01-beta` |
+| حداقل اندروید | ۷ (API 24) |
+| زبان‌ها | فارسی و انگلیسی |
+| مجوز | GPL-3.0 (فایل `LICENSE`) |
 
 ---
 
-### Geoip and Geosite
+## چه چیزی در این نسخه تغییر کرده است
 
-- geoip.dat and geosite.dat files are in `Android/data/com.v2ray.ang/files/assets` (path may differ on some Android device)
-- download feature will get enhanced version in this [repo](https://github.com/Loyalsoldier/v2ray-rules-dat) (note: it needs a working proxy)
-- latest official [domain list](https://github.com/Loyalsoldier/v2ray-rules-dat) and [ip list](https://github.com/Loyalsoldier/geoip) can be imported manually
-- possible to use a third-party dat file in the same folder, like [h2y](https://guide.v2fly.org/routing/sitedata.html#%E5%A4%96%E7%BD%AE%E7%9A%84%E5%9F%9F%E5%90%8D%E6%96%87%E4%BB%B6)
+- **طراحی تازه:** صفحه‌های مینیمال با رنگ تیره و فونت Vazirmatn. طرح خام در `mo-design.html` است.
+- **تم‌ها:** پنج پالت رنگ در تنظیمات: فیروزه‌ای، صورتی، آبی، سبز و سیاه‌وسفید.
+- **انیمیشن:** پیش‌فرض خاموش است. در تنظیمات تم روشن می‌شود.
+- **کنترل اتصال:** دو حالت، «دکمهٔ گرد» و «نوار کشیدنی». در تنظیمات انتخاب می‌شود.
+- **کارت خانه:** ترافیک و زمان نشست، دکمهٔ بروزرسانی اشتراک و دکمهٔ خرید در سربرگ.
+- **حساب کاربری:** ثبت‌نام با ایمیل یا شماره، ورود، بازیابی رمز، پلن‌ها و سفارش‌ها.
+- **پرداخت:** کارت به کارت. کاربر رسید را در اپ می‌فرستد و نتیجه را می‌بیند.
 
-More in our [wiki](https://github.com/2dust/v2rayNG/wiki)
-
-### Geoip 与 Geosite
-
-- geoip.dat 和 geosite.dat 文件位于 `Android/data/com.v2ray.ang/files/assets`（部分设备路径可能不同）
-- 下载功能将获取该 [仓库](https://github.com/Loyalsoldier/v2ray-rules-dat) 中的增强版本（注意：此功能需要一个可用的代理）
-- 最新官方 [域名列表](https://github.com/Loyalsoldier/v2ray-rules-dat) 和 [IP 列表](https://github.com/Loyalsoldier/geoip) 可手动导入
-- 也可在同一文件夹中使用第三方 dat 文件，例如 [h2y](https://guide.v2fly.org/routing/sitedata.html#%E5%A4%96%E7%BD%AE%E7%9A%84%E5%9F%9F%E5%90%8D%E6%96%87%E4%BB%B6)
-
-更多内容请见我们的 [wiki](https://github.com/2dust/v2rayNG/wiki)
+هیچ عدد ساختگی در اپ نیست. ترافیک از `android.net.TrafficStats` خوانده می‌شود. اگر دستگاه این عدد را ندهد، بخش ترافیک پنهان می‌شود.
 
 ---
 
-## Development guide / 开发指南
+## ساخت اپ
 
-### Note
+پیش‌نیازها:
 
-- Android project under the V2rayNG folder can be compiled directly in Android Studio, or using the Gradle wrapper. But the v2ray core inside the aar is (probably) outdated.
-- The aar can be compiled from the Golang project [AndroidLibV2rayLite](https://github.com/2dust/AndroidLibV2rayLite) or [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite). For a quick start, read the guides for [Go Mobile](https://github.com/golang/go/wiki/Mobile) and [Makefiles for Go Developers](https://tutorialedge.net/golang/makefiles-for-go-developers/).
-- v2rayNG can run on Android Emulators. For WSA, VPN permission needs to be granted via `appops set [package name] ACTIVATE_VPN allow`.
+- JDK 17 یا بالاتر (CI از 21 استفاده می‌کند)
+- Android SDK با `platforms;android-37.0` و `build-tools;37.0.0`
+- Android NDK (نسخه در `.github/workflows/build.yml` آمده است)
 
-### 提示
+گام‌ها:
 
-- V2rayNG 文件夹下的 Android 项目可直接在 Android Studio 中编译，或使用 Gradle wrapper 编译。但 aar 内置的 v2ray core（可能）已过时。
-- aar 可由 Golang 项目 [AndroidLibV2rayLite](https://github.com/2dust/AndroidLibV2rayLite) 或 [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite) 编译而成。快速入门可参考 [Go Mobile](https://github.com/golang/go/wiki/Mobile) 指南和 [Makefiles for Go Developers](https://tutorialedge.net/golang/makefiles-for-go-developers/)。
-- v2rayNG 可在 Android 模拟器上运行。对于 WSA，需要通过 `appops set [package name] ACTIVATE_VPN allow` 授予 VPN 权限。
+```bash
+# 1) کدهای هسته و کتابخانه‌های native
+git submodule update --init --recursive
+
+# 2) کتابخانهٔ hev (پوشهٔ libs در ریشه ساخته می‌شود)
+export NDK_HOME=/path/to/android-ndk
+bash compile-hevtun.sh
+cp -r libs V2rayNG/app
+
+# 3) کتابخانهٔ v2ray
+# فایل libv2ray.aar را از مخزن 2dust/AndroidLibXrayLite بردار
+# (تگ = خروجی `git ls-tree HEAD AndroidLibXrayLite`) و اینجا بگذار:
+#   V2rayNG/app/libs/libv2ray.aar
+
+# 4) بیلد
+cd V2rayNG
+./gradlew :app:assemblePlaystoreDebug
+```
+
+فایل APK در این مسیر است: `V2rayNG/app/build/outputs/apk/playstore/debug/`.
+در ویندوز از `gradlew.bat` استفاده کن.
+
+برای نسخهٔ امضاشده، فایل `V2rayNG/keystore.properties` را از روی
+`keystore.properties.example` بساز. این فایل و پوشهٔ `keystore/` در گیت نیستند.
+
+> بدون `libv2ray.aar` و فایل‌های `libs/`، بیلد خطا می‌دهد. آن فایل‌ها binary هستند و در مخزن نیستند.
 
 ---
 
+## سرور حساب کاربری
 
-## GPG Verification / GPG 签名校验
+سرویس حساب روی Cloudflare Workers با D1 و R2 اجرا می‌شود و در پوشهٔ `server/` است.
+راهنمای کامل نصب، متغیرها و API در `server/README.md` آمده است.
 
-Release files are signed with GPG to verify authenticity and integrity, helping prevent mirror, ISP, or CDN hijacking.
+خلاصه:
 
-发布文件已使用 GPG 签名，可用于校验文件真实性与完整性，预防镜像站、运营商或 CDN 劫持。
+```bash
+cd server
+npm install
+npx wrangler d1 create mo_vpn_account
+npx wrangler d1 execute mo_vpn_account --file=./schema.sql --remote
+npx wrangler r2 bucket create mo-vpn-receipts
+npx wrangler deploy
+```
 
-### Fingerprint / 公钥指纹
+کلیدها و شمارهٔ کارت را با `wrangler secret put` بگذار. آن‌ها را در گیت نگذار.
 
-```text
-7694 5E9F 3E9A 168F 8070 F195 805D 661C
-134D FAF6 8903 C199 463C 31E5 AE90 3AE0
+---
+
+## تست
+
+```bash
+cd V2rayNG
+./gradlew :app:testPlaystoreDebugUnitTest
+```
+
+تست سرور:
+
+```bash
+cd server
+npm test
 ```
 
 ---
 
-## Community / 社区
+## منابع و اعتبار
 
-Telegram Group / Telegram 群组：
+- [v2rayNG](https://github.com/2dust/v2rayNG) و [v2rayN](https://github.com/2dust/v2rayN) از 2dust
+- [Xray-core](https://github.com/XTLS/Xray-core)، [v2fly](https://github.com/v2fly/v2ray-core)
+- [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite)
+- [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel)
+- فونت [Vazirmatn](https://github.com/rastikerdar/vazirmatn)
 
-[https://t.me/v2rayN](https://t.me/v2rayN)
-
-Telegram Channel / Telegram 频道：
-
-[https://t.me/github_2dust](https://t.me/github_2dust)
+این پروژه تحت مجوز GPL-3.0 منتشر می‌شود. متن مجوز در فایل `LICENSE` است.
