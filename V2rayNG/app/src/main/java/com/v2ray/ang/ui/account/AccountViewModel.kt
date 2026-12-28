@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.viewModelScope
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.account.AccountAuth
 import com.v2ray.ang.dto.account.AccountDiscount
@@ -21,6 +22,8 @@ import com.v2ray.ang.dto.account.SupportThread
 import com.v2ray.ang.handler.AccountManager
 import com.v2ray.ang.handler.AccountRepository
 import com.v2ray.ang.handler.AccountSubscriptionSync
+import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.ui.base.BaseViewModel
 import com.v2ray.ang.util.ReceiptImage
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +70,7 @@ class AccountViewModel(
             val hasSession = base != null && repository.hasSession()
             update { afterInitialize(it, base, hasSession) }
             loadAds()
+            loadServices()
             if (hasSession) refresh()
         }
     }
@@ -117,6 +121,7 @@ class AccountViewModel(
             AccountAction.ResetPassword -> resetPassword()
             AccountAction.ResendCode -> resendCode()
             AccountAction.Refresh -> refresh()
+            is AccountAction.SelectService -> selectService(action.id)
             AccountAction.OpenPlans -> openPlans()
             AccountAction.RefreshPlans -> loadPlans()
             AccountAction.OpenSupport -> showScreen(AccountScreen.SUPPORT)
@@ -490,6 +495,7 @@ class AccountViewModel(
                 is AccountResult.Success -> {
                     repository.saveCachedUser(result.data)
                     update { afterUserLoaded(it, result.data).copy(isLoading = false) }
+                    loadServices()
                     syncSubscription()
                 }
 
@@ -503,6 +509,49 @@ class AccountViewModel(
             }
         }
         loadAppRelease()
+    }
+
+    /**
+     * Reads the subscriptions stored on this device as the services the account page lists.
+     *
+     * The group id is the identity, so adding or removing a group never renames the active one.
+     * Disk work stays off the main thread; the state only receives the finished list.
+     */
+    private fun loadServices() {
+        viewModelScope.launch {
+            val services = withContext(Dispatchers.IO) { readServices() }
+            update { afterServicesLoaded(it, services) }
+        }
+    }
+
+    private fun readServices(): List<AccountService> {
+        val activeId = MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
+        return MmkvManager.decodeSubscriptions().map { cache ->
+            AccountService(
+                id = cache.guid,
+                name = cache.subscription.remarks,
+                active = cache.guid == activeId
+            )
+        }
+    }
+
+    /**
+     * Makes one stored group the service the app connects with. The main screen reads the same
+     * preference, and the setup flag makes it reload its groups when the account page closes.
+     */
+    private fun selectService(id: String) {
+        if (id.isBlank()) return
+        viewModelScope.launch {
+            val applied = withContext(Dispatchers.IO) {
+                val exists = MmkvManager.decodeSubscription(id) != null
+                if (exists) {
+                    MmkvManager.encodeSettings(AppConfig.CACHE_SUBSCRIPTION_ID, id)
+                    SettingsChangeManager.makeSetupGroupTab()
+                }
+                exists
+            }
+            if (applied) update { afterServiceSelected(it, id) }
+        }
     }
 
     /** The update card is public, so a failure is silent: no card is simply shown. */
@@ -689,6 +738,8 @@ class AccountViewModel(
             if (syncResult == AccountSubscriptionSync.Result.Empty) {
                 toastError(R.string.account_subscription_empty)
             }
+            // The link may have installed a new group, which is one more service to list.
+            loadServices()
             // Traffic is counted by the subscription panel, not by the account server: the card
             // shows what the link just reported in its `Subscription-Userinfo` header.
             // Traffic and expiry come from the link's header only, so a stale report is refreshed
@@ -1151,6 +1202,20 @@ class AccountViewModel(
 
     internal fun afterUserLoaded(state: AccountUiState, user: AccountUser): AccountUiState =
         state.copy(user = user, signedIn = true, offline = false, error = null)
+
+    /** The device decides which services exist; the state only mirrors the stored list. */
+    internal fun afterServicesLoaded(
+        state: AccountUiState,
+        services: List<AccountService>
+    ): AccountUiState = state.copy(services = services)
+
+    /** One service becomes the active one; the list keeps every other entry as it was. */
+    internal fun afterServiceSelected(state: AccountUiState, id: String): AccountUiState =
+        state.copy(
+            services = state.services.map { it.copy(active = it.id == id) },
+            notice = AccountNotice.SERVICE_SELECTED,
+            error = null
+        )
 
     /**
      * A refresh that did not reach the panel. With a stored payload the customer stays on the

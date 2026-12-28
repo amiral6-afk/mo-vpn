@@ -35,8 +35,21 @@ enum class AccountNotice {
     SIGNED_OUT,
     INVITE_APPLIED,
     PASSWORD_CHANGED,
-    SESSION_REVOKED
+    SESSION_REVOKED,
+    SERVICE_SELECTED
 }
+
+/**
+ * One subscription the device holds, listed on the account page as a service to switch to.
+ *
+ * The id is the subscription group id the app already stores, never a list position, and [active]
+ * marks the group the main screen connects with.
+ */
+data class AccountService(
+    val id: String,
+    val name: String,
+    val active: Boolean
+)
 
 /**
  * Immutable account screen state. Field errors and failures are transported as
@@ -104,6 +117,8 @@ data class AccountUiState(
      * the panel does not count traffic; null until a link has been pulled at least once.
      */
     val subscriptionUsage: com.v2ray.ang.dto.entities.SubscriptionUsageInfo? = null,
+    /** Subscriptions on this device, each one a service the customer can switch to. */
+    val services: List<AccountService> = emptyList(),
     /** Support chat, oldest message first; empty until the support screen has loaded it. */
     val supportMessages: List<SupportMessage> = emptyList(),
     /** Message the customer is writing in the support chat. */
@@ -175,6 +190,8 @@ sealed interface AccountAction {
     data object ResetPassword : AccountAction
     data object ResendCode : AccountAction
     data object Refresh : AccountAction
+    /** Makes this subscription group the service the main screen connects with. */
+    data class SelectService(val id: String) : AccountAction
     data object OpenPlans : AccountAction
     data object RefreshPlans : AccountAction
     data object OpenSupport : AccountAction

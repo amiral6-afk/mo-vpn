@@ -44,6 +44,8 @@ class AccountActivity : BaseComponentActivity() {
         const val INITIAL_SUPPORT = "support"
         /** Opens the notification inbox, used by a notification about a broadcast. */
         const val INITIAL_INBOX = "inbox"
+        /** Result extra: the subscription group the customer picked as the active service. */
+        const val EXTRA_SELECTED_SERVICE = "selectedService"
     }
 
     private val accountViewModel: AccountViewModel by viewModels()
@@ -118,7 +120,16 @@ class AccountActivity : BaseComponentActivity() {
 
         AccountScreenContent(
             state = state,
-            onAction = accountViewModel::onAction,
+            onAction = { action ->
+                accountViewModel.onAction(action)
+                // The main screen is paused behind this page, so the choice travels back with it.
+                if (action is AccountAction.SelectService && action.id.isNotBlank()) {
+                    setResult(
+                        android.app.Activity.RESULT_OK,
+                        Intent().putExtra(EXTRA_SELECTED_SERVICE, action.id)
+                    )
+                }
+            },
             onOpenQr = { url, label ->
                 startActivity(
                     Intent(this, SubscriptionQrActivity::class.java).apply {

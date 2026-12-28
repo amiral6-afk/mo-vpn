@@ -900,6 +900,9 @@
     <string name="account_payment_rejected_no_note">The owner did not write a reason.</string>
     <string name="account_payment_rejected_retry">Send a new receipt for the same order.</string>
     <string name="account_notice_receipt_sent">Receipt sent. The owner will review it.</string>
+    <string name="account_notice_service_selected">Service switched.</string>
+    <string name="account_services_title">Services</string>
+    <string name="account_services_unnamed">Unnamed service</string>
     <string name="account_error_payment_unavailable">Card-to-card payment is not available right now. Try again later or contact support.</string>
     <string name="account_error_receipt_image">This photo could not be read. Choose a JPG, PNG or WebP image.</string>
     <string name="account_error_receipt_large">The receipt is too large. Choose a smaller photo.</string>

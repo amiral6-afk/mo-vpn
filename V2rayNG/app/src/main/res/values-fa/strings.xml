@@ -894,6 +894,9 @@
     <string name="account_payment_rejected_no_note">مدیر دلیلی ثبت نکرده است.</string>
     <string name="account_payment_rejected_retry">یک رسید جدید برای همین سفارش بفرستید.</string>
     <string name="account_notice_receipt_sent">رسید ارسال شد. مدیر آن را بررسی می‌کند.</string>
+    <string name="account_notice_service_selected">سرویس عوض شد.</string>
+    <string name="account_services_title">سرویس‌ها</string>
+    <string name="account_services_unnamed">سرویس بی‌نام</string>
     <string name="account_error_payment_unavailable">پرداخت کارت به کارت در حال حاضر در دسترس نیست. بعداً تلاش کنید یا با پشتیبانی تماس بگیرید.</string>
     <string name="account_error_receipt_image">این عکس خوانده نشد. یک تصویر JPG، PNG یا WebP انتخاب کنید.</string>
     <string name="account_error_receipt_large">حجم رسید زیاد است. عکس کوچک‌تری انتخاب کنید.</string>

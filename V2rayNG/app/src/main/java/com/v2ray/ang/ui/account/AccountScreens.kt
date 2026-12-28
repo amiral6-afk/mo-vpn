@@ -671,6 +671,10 @@ private fun AccountHomeScreen(
         }
         // Traffic and expiry describe the same plan, so they share one card.
         PlanStatusCard(user.plan, state.subscriptionUsage)
+        // Every subscription on the device is a service; the checked one is what the app uses.
+        if (state.services.isNotEmpty()) {
+            ServicesCard(services = state.services, onAction = onAction)
+        }
         // Invite and support stay one tap away. The subscription QR lives on the home card and on
         // the payment result, so it is not repeated here.
         AccountQuickActions(
@@ -1704,6 +1708,46 @@ private fun planCaption(user: AccountUser, usageExpire: Long): String {
 }
 
 /**
+ * The services on this device: each stored subscription group is one, and the checked row is the
+ * group the main screen connects with. Tapping another row switches to it.
+ */
+@Composable
+private fun ServicesCard(
+    services: List<AccountService>,
+    onAction: (AccountAction) -> Unit
+) {
+    MoCard {
+        Text(
+            text = stringResource(R.string.account_services_title),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        services.forEach { service ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectable(selected = service.active, role = Role.RadioButton) {
+                        onAction(AccountAction.SelectService(service.id))
+                    }
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                RadioButton(selected = service.active, onClick = null)
+                Text(
+                    text = service.name.ifBlank {
+                        stringResource(R.string.account_services_unnamed)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+/**
  * One card for the whole plan: the traffic bar and, right under it, exactly when the plan ends.
  * They answer the same question, and a second card made the account page read as two plans.
  */
@@ -2489,6 +2533,7 @@ private fun noticeRes(notice: AccountNotice): Int = when (notice) {
     AccountNotice.INVITE_APPLIED -> R.string.account_notice_invite_applied
     AccountNotice.PASSWORD_CHANGED -> R.string.account_notice_password_changed
     AccountNotice.SESSION_REVOKED -> R.string.account_notice_session_revoked
+    AccountNotice.SERVICE_SELECTED -> R.string.account_notice_service_selected
 }
 
 /** "Used of total" needs the unit localized, so the value and its unit are built together. */

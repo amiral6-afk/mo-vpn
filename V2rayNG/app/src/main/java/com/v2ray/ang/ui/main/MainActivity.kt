@@ -86,11 +86,16 @@ class MainActivity : HelperBaseComponentActivity() {
         }
 
     private val settingsActivityLauncher =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val restartService = SettingsChangeManager.consumeRestartService()
             val refreshGroups = SettingsChangeManager.consumeSetupGroupTab()
+            // The account page can switch the active service; that group becomes the open one.
+            val selectedService = result.data?.getStringExtra(AccountActivity.EXTRA_SELECTED_SERVICE)
             mainViewModel.refreshUiSettings()
             if (refreshGroups) mainViewModel.onAction(MainAction.RefreshGroups)
+            if (!selectedService.isNullOrBlank()) {
+                mainViewModel.onAction(MainAction.SelectGroup(selectedService))
+            }
             if (restartService) LauncherManager.restartService(this)
         }
 

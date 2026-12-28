@@ -209,6 +209,36 @@ class AccountViewModelTest {
     }
 
     @Test
+    fun loadedServicesReplaceStoredList() {
+        val vm = viewModel()
+        val services = listOf(
+            AccountService(id = "s1", name = "Main", active = true),
+            AccountService(id = "s2", name = "Backup", active = false)
+        )
+
+        val next = vm.afterServicesLoaded(AccountUiState(), services)
+
+        assertEquals(services, next.services)
+    }
+
+    @Test
+    fun selectingServiceMarksOnlyThatServiceActive() {
+        val vm = viewModel()
+        val state = AccountUiState(
+            services = listOf(
+                AccountService(id = "s1", name = "Main", active = true),
+                AccountService(id = "s2", name = "Backup", active = false)
+            )
+        )
+
+        val next = vm.afterServiceSelected(state, "s2")
+
+        assertEquals(listOf(false, true), next.services.map { it.active })
+        assertEquals("s2", next.services.single { it.active }.id)
+        assertEquals(AccountNotice.SERVICE_SELECTED, next.notice)
+    }
+
+    @Test
     fun initializeWithoutServerOpensSignIn() {
         val vm = viewModel()
 
