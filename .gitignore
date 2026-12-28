@@ -78,3 +78,6 @@ V2rayNG/keystore/
 .tmp-design/
 .tmp-*.mjs
 *.log
+
+# The Gradle wrapper jar is required to run ./gradlew
+!V2rayNG/gradle/wrapper/gradle-wrapper.jar
